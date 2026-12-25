@@ -4,6 +4,7 @@ import ctypes
 import logging
 import multiprocessing
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -14,6 +15,8 @@ import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
+
+from app.interfaces.desktop_access import configure_desktop_access, desktop_url
 
 
 APP_NAME = "Knowledge Assistant"
@@ -68,22 +71,27 @@ class _JobObjectExtendedLimitInformation(ctypes.Structure):
 def main() -> int:
     multiprocessing.freeze_support()
     resource_root = Path(__file__).resolve().parent
-    app_data_root = _configure_environment(resource_root)
+    workspace_mode = not getattr(sys, "frozen", False) and "--workspace" in sys.argv[1:]
+    app_data_root = _configure_environment(resource_root, workspace_mode=workspace_mode)
     _configure_logging(app_data_root)
 
-    if not _acquire_single_instance():
+    mutex_name = f"{MUTEX_NAME}Workspace" if workspace_mode else MUTEX_NAME
+    if not _acquire_single_instance(mutex_name):
         _open_existing_instance(app_data_root)
         return 0
 
     _start_ollama_if_available(app_data_root)
     port = _find_available_port()
+    access_token = secrets.token_urlsafe(32)
+    configure_desktop_access(access_token)
+    (app_data_root / "runtime.access").write_text(access_token, encoding="ascii")
     _write_port_file(app_data_root, port)
     application_url = f"http://127.0.0.1:{port}"
 
     if os.getenv("KNOWLEDGE_ASSISTANT_NO_BROWSER") != "1":
         threading.Thread(
             target=_open_browser_when_ready,
-            args=(application_url,),
+            args=(application_url, access_token),
             daemon=True,
         ).start()
 
@@ -121,10 +129,13 @@ def main() -> int:
         return int(streamlit_cli.main() or 0)
     finally:
         _remove_port_file(app_data_root)
+        (app_data_root / "runtime.access").unlink(missing_ok=True)
         _stop_bundled_ollama()
 
 
-def _configure_environment(resource_root: Path) -> Path:
+def _configure_environment(
+    resource_root: Path, *, workspace_mode: bool = False
+) -> Path:
     local_app_data = os.getenv("LOCALAPPDATA")
 
     if local_app_data:
@@ -136,6 +147,11 @@ def _configure_environment(resource_root: Path) -> Path:
             / "Local"
             / APP_DATA_DIRECTORY_NAME
         )
+
+    if workspace_mode:
+        runtime_root = app_data_root / "workspace-runtime"
+        (runtime_root / "logs").mkdir(parents=True, exist_ok=True)
+        return runtime_root
 
     data_root = app_data_root / "data"
     documents_directory = data_root / "documents"
@@ -234,7 +250,7 @@ def _configure_logging(app_data_root: Path) -> None:
     logging.info("Starting %s", APP_NAME)
 
 
-def _acquire_single_instance() -> bool:
+def _acquire_single_instance(mutex_name: str = MUTEX_NAME) -> bool:
     global _mutex_handle
 
     if os.name != "nt":
@@ -242,7 +258,7 @@ def _acquire_single_instance() -> bool:
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
-    handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+    handle = kernel32.CreateMutexW(None, False, mutex_name)
 
     if not handle:
         return True
@@ -257,10 +273,11 @@ def _open_existing_instance(app_data_root: Path) -> None:
 
     try:
         port = int(port_file.read_text(encoding="utf-8").strip())
+        access_token = (app_data_root / "runtime.access").read_text(encoding="ascii").strip()
     except (OSError, ValueError):
-        port = 8501
-
-    webbrowser.open(f"http://127.0.0.1:{port}")
+        return
+    if 1 <= port <= 65535 and access_token:
+        webbrowser.open(desktop_url(f"http://127.0.0.1:{port}", access_token))
 
 
 def _start_ollama_if_available(app_data_root: Path) -> None:
@@ -445,7 +462,7 @@ def _find_available_port() -> int:
         return int(server.getsockname()[1])
 
 
-def _open_browser_when_ready(application_url: str) -> None:
+def _open_browser_when_ready(application_url: str, access_token: str) -> None:
     health_url = f"{application_url}/_stcore/health"
 
     for _ in range(240):
@@ -455,7 +472,7 @@ def _open_browser_when_ready(application_url: str) -> None:
                 timeout=1,
             ) as response:
                 if response.status == 200:
-                    webbrowser.open(application_url)
+                    webbrowser.open(desktop_url(application_url, access_token))
                     return
         except (OSError, urllib.error.URLError):
             time.sleep(0.25)

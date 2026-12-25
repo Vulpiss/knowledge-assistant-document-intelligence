@@ -23,7 +23,7 @@ argumentem `--corpus` albo w interfejsie Streamlit.
 .\.venv\Scripts\python.exe main.py evaluate --corpus v2
 .\.venv\Scripts\python.exe main.py evaluate-answers --corpus v2
 .\.venv\Scripts\python.exe main.py release-check
-.\.venv\Scripts\python.exe -m streamlit run app\interfaces\streamlit_app.py
+.\.venv\Scripts\python.exe desktop_launcher.py --workspace
 python -m unittest discover -s tests -v
 ```
 
@@ -47,7 +47,7 @@ Przed pierwszym uruchomieniem zainstaluj zależności:
 Następnie uruchom aplikację:
 
 ```powershell
-.\.venv\Scripts\python.exe -m streamlit run app\interfaces\streamlit_app.py
+.\.venv\Scripts\python.exe desktop_launcher.py --workspace
 ```
 
 Przeglądarka powinna otworzyć adres `http://localhost:8501`. Zatrzymanie
@@ -153,7 +153,11 @@ Budowanie paczki deweloperskiej:
 .\packaging\build_windows.ps1
 ```
 
-## Wersja 0.19.0 — Full Offline
+## Wersja 0.19.1 — Full Offline
+
+Dokumenty są dostępne po otwarciu aplikacji przez lokalny launcher. Podczas
+uruchamiania ze źródeł opcja `--workspace` zachowuje katalogi dokumentów i indeksu
+ustawione w projekcie.
 
 Wariant Full Offline zawiera aplikację, przenośną Ollamę `v0.32.8`, lokalny
 model `gemma3:4b` oraz embeddingi. Nie wymaga instalowania Ollamy ani dostępu
@@ -164,9 +168,9 @@ razem z aplikacją.
 Artefakty lokalne:
 
 - `dist/KnowledgeAssistant-Full-Offline` — gotowy folder, około 6,19 GB,
-- `release/KnowledgeAssistant-Full-Offline-Windows-x64-v0.19.0.zip` — pełny
+- `release/KnowledgeAssistant-Full-Offline-Windows-x64-v0.19.1.zip` — pełny
   ZIP do przeniesienia np. pendrivem, około 4,98 GB,
-- `release/KnowledgeAssistant-Full-Offline-v0.19.0-parts` — trzy części
+- `release/KnowledgeAssistant-Full-Offline-v0.19.1-parts` — części do scalenia
   poniżej limitu 2 GiB pojedynczego pliku GitHub Release.
 
 Użytkownik pobierający części umieszcza je w jednym folderze i uruchamia

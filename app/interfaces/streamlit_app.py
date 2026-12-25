@@ -16,6 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import streamlit as st
 
 from app.core.config import CORPUS_PROFILES, config
+from app.interfaces.desktop_access import authorize_session
 from app.core.logger import setup_logger
 from app.embeddings.embedding_service import EmbeddingService
 from app.generation.answer_models import GeneratedAnswer
@@ -74,6 +75,9 @@ def main() -> None:
         layout="centered",
         initial_sidebar_state="expanded",
     )
+    if not authorize_session(st.query_params, st.session_state):
+        st.info("Otwórz Knowledge Assistant przez program uruchamiający na tym komputerze.")
+        return
     setup_logger()
     _apply_styles()
     _initialize_state()

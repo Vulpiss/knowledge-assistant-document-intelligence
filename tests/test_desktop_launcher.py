@@ -8,6 +8,14 @@ import desktop_launcher
 
 
 class DesktopLauncherTests(unittest.TestCase):
+    def test_workspace_mode_preserves_existing_document_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(
+            os.environ, {"LOCALAPPDATA": temporary, "QDRANT_PATH": "data/existing-index"}, clear=True
+        ):
+            runtime = desktop_launcher._configure_environment(Path(temporary), workspace_mode=True)
+            self.assertTrue((runtime / "logs").is_dir())
+            self.assertEqual(os.environ["QDRANT_PATH"], "data/existing-index")
+
     def test_configures_bundled_ollama_on_a_separate_port(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
